@@ -1,0 +1,299 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CARER
+  PROVIDER
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum ShiftStatus {
+  DRAFT
+  OPEN
+  IN_REVIEW
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ComplianceDocType {
+  DBS
+  RIGHT_TO_WORK
+  TRAINING
+  ID
+  OTHER
+}
+
+enum ComplianceDocStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationType {
+  SHIFT_APPLICATION
+  APPLICATION_STATUS
+  BOOKING_CONFIRMED
+  SHIFT_STATUS
+  VERIFICATION
+  SYSTEM
+}
+
+enum PaymentStatus {
+  PENDING
+  READY
+  PROCESSING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum CareSettingType {
+  CARE_HOME
+  DOMICILIARY
+  HOSPITAL
+  OTHER
+}
+
+enum ShiftUrgency {
+  PLANNED
+  URGENT
+  SAME_DAY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  carerProfile    CarerProfile?
+  providerProfile ProviderProfile?
+  notifications   Notification[]
+  messageThreads  MessageThreadParticipant[]
+
+  @@map("users")
+}
+
+model CarerProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  firstName          String?
+  lastName           String?
+  phone              String?
+  bio                String?
+  skills             String[]           @default([])
+  experienceYears    Int?
+  city               String?
+  postcode           String?
+  latitude           Float?
+  longitude          Float?
+  availabilityNotes  String?
+  verificationStatus VerificationStatus @default(PENDING)
+  profileComplete    Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  complianceDocuments ComplianceDocument[]
+  applications        ShiftApplication[]
+  bookings            Booking[]
+
+  @@map("carer_profiles")
+}
+
+model ProviderProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  organizationName   String?
+  contactName        String?
+  phone              String?
+  careSettingType    CareSettingType?
+  addressLine1       String?
+  addressLine2       String?
+  city               String?
+  postcode           String?
+  serviceAreaNotes   String?
+  verificationStatus VerificationStatus @default(PENDING)
+  profileComplete    Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shifts Shift[]
+
+  @@map("provider_profiles")
+}
+
+model Shift {
+  id              String       @id @default(cuid())
+  providerId      String
+  title           String
+  careType        String
+  shiftDate       DateTime     @db.Date
+  startTime       String
+  endTime         String
+  hourlyRate      Decimal      @db.Decimal(10, 2)
+  location        String
+  urgency         ShiftUrgency @default(PLANNED)
+  notes           String?
+  requirements    String?
+  status          ShiftStatus  @default(DRAFT)
+  hoursEstimated  Decimal?     @db.Decimal(6, 2)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  provider     ProviderProfile  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  applications ShiftApplication[]
+  booking      Booking?
+  payment      PaymentTransaction?
+
+  @@index([status, shiftDate])
+  @@map("shifts")
+}
+
+model ShiftApplication {
+  id        String            @id @default(cuid())
+  shiftId   String
+  carerId   String
+  message   String?
+  status    ApplicationStatus @default(APPLIED)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  shift Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  carer CarerProfile @relation(fields: [carerId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, carerId])
+  @@map("shift_applications")
+}
+
+model Booking {
+  id                 String      @id @default(cuid())
+  shiftId            String      @unique
+  carerId            String
+  applicationId      String?
+  confirmedAt        DateTime    @default(now())
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  cancellationReason String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  shift Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  carer CarerProfile @relation(fields: [carerId], references: [id], onDelete: Cascade)
+
+  @@map("bookings")
+}
+
+model ComplianceDocument {
+  id           String              @id @default(cuid())
+  carerId      String
+  type         ComplianceDocType
+  fileName     String?
+  filePath     String?
+  status       ComplianceDocStatus @default(PENDING)
+  reviewedAt   DateTime?
+  reviewNotes  String?
+  expiresAt    DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  carer CarerProfile @relation(fields: [carerId], references: [id], onDelete: Cascade)
+
+  @@map("compliance_documents")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  read      Boolean          @default(false)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+model PaymentTransaction {
+  id                 String        @id @default(cuid())
+  shiftId            String        @unique
+  shiftTotal         Decimal       @db.Decimal(10, 2)
+  platformFeePercent Decimal       @db.Decimal(5, 2)
+  platformFeeAmount  Decimal       @db.Decimal(10, 2)
+  providerPayable    Decimal       @db.Decimal(10, 2)
+  status             PaymentStatus @default(PENDING)
+  stripePaymentId    String?
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  shift Shift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@map("payment_transactions")
+}
+
+/// Placeholder for future provider-carer messaging
+model MessageThread {
+  id        String   @id @default(cuid())
+  shiftId   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants MessageThreadParticipant[]
+  messages     Message[]
+
+  @@map("message_threads")
+}
+
+model MessageThreadParticipant {
+  id       String @id @default(cuid())
+  threadId String
+  userId   String
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([threadId, userId])
+  @@map("message_thread_participants")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  threadId  String
+  senderId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}

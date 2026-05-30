@@ -1,0 +1,31 @@
+{
+  "name": "care-shift-marketplace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UK care staffing marketplace — direct provider-to-carer shift booking",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev -w @care/backend\" \"npm run start -w @care/frontend\"",
+    "dev:backend": "npm run dev -w @care/backend",
+    "dev:frontend": "npm run start -w @care/frontend",
+    "build": "npm run build -w @care/shared && npm run build -w @care/backend && npm run build -w @care/frontend",
+    "lint": "npm run lint -w @care/backend && npm run lint -w @care/frontend",
+    "format": "prettier --write \"**/*.{ts,html,json,md}\" --ignore-path .gitignore",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run prisma:migrate -w @care/backend",
+    "db:seed": "npm run prisma:seed -w @care/backend",
+    "db:studio": "npm run prisma:studio -w @care/backend",
+    "test": "npm run test -w @care/backend && npm run test -w @care/frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
